@@ -1,0 +1,5 @@
+stop_id,car_id,lap,pit_in_ms,pit_out_ms,front_left_ms,front_right_ms,rear_left_ms,rear_right_ms,penalty_ms,status
+10,9,20,1000,3500,1900,1850,1800,1880,0,OK
+11,4,21,5000,7500,1700,1700,1700,1700,0,OK
+12,2,22,8000,10400,2500,2000,1900,1800,0,OK
+13,1,23,11000,13400,1600,1600,1600,1600,0,SENSOR_ERROR

@@ -1,0 +1,7 @@
+import base64
+n=int.from_bytes(base64.b85decode('1d%v&09G@M<HEVvEW|%;!~)t<SnQ+u1++tcfL|X%aVM^GO0`<~jA{<y{<|MSU)Zfj6ks{HT-Z?)c6A9kabW<34<$}zb7E7^S~!K|0`zjkiQ0q_c!jsbb7rc$c<Ahm1ALqp5&=?4Z+%7MLvFI;(EIgo39f$<zIaJWKbA$MRMQ<QXLHw$(f?@y-l71%>B@<AuKPxBm6@sEPG2-OeEp2xHOweD%bKAs&h9*_C4K62RMRBY7c+j)DoK~9VQgyO(s-4{Hm~X=HB+^9K11ARqVM?;UM%m`r?&(eFaCokOaEItMjd??>zlsLLg+{A1Urh0wDYzKj-T-~Y950gG9Tw#c}7`#p(Y=_Pi}-(`+<1<V?^l4t=zj1X=b%7J~jl>-w)XcuRDKag8fcBM2$)mL3VUb-ZSWMy53`r*_|d3gQ+?{GqaFZ1aAfyMi!fjR3*SW<YdY=|Jt9VQ{DV@5_}%i_8PN_nV|7nY+|%?+>aVG+%PeZzolMAcDtZ`mIZ_6%<CFx&GnZ=$(%hc(NU9ExYCs0<loErH9`4QZCxOi;S2UCYcUkdURLJO(k$~1SkvCn>xiw=ArU4Eq2JjDTvt%>g*6wHk<nH5PC@L!*<Il?K*moJP5f0>UX1_MfFTpRd7JSp{#rrU3H7h!%}nnAJubyj{W#Z(M+^2ie9skIy*RH9M0KbW7co6G=*1~)Q|Q$b_^c|iKxfpexLt!y-08=VQ$#S?;UAMJFEI23axGI;|IGs(oaY(qr@@05LJb^S5!S8tj=*7*_D7ONWbHu=i)(XN05btIHmEKkTLMp%T#{2#DPX{qxBRbaRFx6P;9Yo=RBZUigeW|+8H|&2HusK4d6x}?vdD9LGLI<X%C2mADsf8W9FH3846m6z*<InAJ297u4V%-HvEYbH>1}=w_5M1T!`ldX5=V!{uDVv28^rXr6{+@jESpS+emy75og3Fe`geW=&uhI0ViqpUqReLsPyb0FbPJ}{v}4{(IM+_j!e*6_HFQd!EiqHauF;*<ntVs&xhU=<N3_K_=b_Sk)%Z6|0*MMR9wJhm15O%s%w=N6nvA$|aGGT+HuD?VrS022#X33uF^#mP4`UiZ+UAGH*<|Gb<3meY?&mbjm#aj%t>LXL;}b6BsRSH7Vo?XzcPljYL(Zq4<ylSw^qA0bvH}uJsg<=E'))
+for _ in[0]*123:
+ v=[]
+ for r in[11]*12+[49]+[6]*5:v+=[n%r];n//=r
+ j='.'.join;a=v[:12];print(j(map(str,a[:6]))+f'/{v[12]} '+j(map(str,a[6:]))+f'/{48-sum(v[:13])} '+''.join(map(str,v[13:])))
+

@@ -1,0 +1,4 @@
+stop_id,car_id,lap,pit_in_ms,pit_out_ms,front_left_ms,front_right_ms,rear_left_ms,rear_right_ms,penalty_ms,status
+1,7,10,100000,102600,1900,1950,1920,1940,0,OK
+2,3,11,200000,202500,1800,1810,1790,1805,200,OK
+3,5,12,300000,302300,2400,2200,2100,2150,0,OK

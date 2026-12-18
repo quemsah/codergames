@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// Contest pipeline. Run `./cg` for usage.
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const { spawnSync, spawn, execSync } = require("child_process");
+
+const ROOT = __dirname;
+const [cmd, id, ...rest] = process.argv.slice(2);
+const dir = id && path.join(ROOT, `task${id}`);
+const f = (name) => path.join(dir, name);
+
+const USAGE = `usage:
+  ./cg new <N> [input-path]   create taskN/ (TASK.md from clipboard, input.txt from ~/Downloads or path)
+  ./cg test <N>               run solution on taskN/tests/*.in, compare with *.out
+  ./cg stress <N> [iters]     solution.py vs brute.py on gen.py inputs (default 500)
+  ./cg cross <N> [sec]        brute.py vs solution.py on the real input.txt (timeout default 30s)
+  ./cg submit <N>             run on input.txt -> answer.txt + submission.txt -> clipboard`;
+
+const die = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1); };
+const norm = (s) => String(s).replace(/\r/g, "").split("\n").map((l) => l.trimEnd()).join("\n").trim();
+const ms = (t0) => `${(performance.now() - t0).toFixed(0)}ms`;
+const clip = (s, n = 160) => (s.length > n ? s.slice(0, n) + `… (+${s.length - n} chars)` : s);
+const need = (name) => { if (!fs.existsSync(f(name))) die(`task${id}/${name} missing`); return f(name); };
+const firstDiff = (want, got) => {
+  const a = want.split("\n"), b = got.split("\n");
+  for (let i = 0; i < Math.max(a.length, b.length); i++)
+    if (a[i] !== b[i]) return `line ${i + 1}: expected ${JSON.stringify(a[i])}, got ${JSON.stringify(b[i])} (lines: expected ${a.length}, got ${b.length})`;
+  return "";
+};
+// asModule: call solve() instead of the file's own main (brute.py may have none)
+const runFile = (script, inputPath, timeoutSec, asModule = false) => {
+  const t0 = performance.now();
+  const args = asModule
+    ? ["-c", `import sys, importlib.util as u; sys.setrecursionlimit(1 << 20); s = u.spec_from_file_location("m", ${JSON.stringify(script)}); m = u.module_from_spec(s); s.loader.exec_module(m); sys.stdout.write(m.solve(sys.stdin.read()) + "\\n")`]
+    : [script];
+  const r = spawnSync("python3", args, {
+    stdio: [fs.openSync(inputPath, "r"), "pipe", "pipe"],
+    maxBuffer: 1 << 30,
+    timeout: timeoutSec ? timeoutSec * 1000 : undefined,
+    encoding: "utf8",
+  });
+  return { ...r, time: ms(t0) };
+};
+const showHead = (text, n = 5) => {
+  const lines = text.split("\n");
+  lines.slice(0, n).forEach((l) => console.log("  " + clip(l)));
+  if (lines.length > n + 2) console.log(`  … (${lines.length - n - 2} more lines)`);
+  if (lines.length > n) lines.slice(Math.max(n, lines.length - 2)).forEach((l) => console.log("  " + clip(l)));
+};
+
+function findDownload(n) {
+  const dl = path.join(os.homedir(), "Downloads");
+  if (!fs.existsSync(dl)) return null;
+  const files = fs.readdirSync(dl)
+    .map((name) => ({ name, p: path.join(dl, name) }))
+    .filter((x) => fs.statSync(x.p).isFile())
+    .map((x) => ({ ...x, mtime: fs.statSync(x.p).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+  const re = new RegExp(`task0*${n}(?!\\d)`, "i");
+  const named = files.find((x) => re.test(x.name) && /input/i.test(x.name));
+  if (named) return named.p;
+  const recent = files.find((x) => Date.now() - x.mtime < 30 * 60e3 && !/\.(png|jpe?g|pdf|dmg|zip)$/i.test(x.name));
+  if (recent) console.log(`WARN: no "*task${n}*input*" in ~/Downloads, using newest recent file ${recent.name}`);
+  return recent ? recent.p : null;
+}
+
+const commands = {
+  new() {
+    fs.mkdirSync(f("tests"), { recursive: true });
+    if (!fs.existsSync(f(".t0"))) fs.writeFileSync(f(".t0"), String(Date.now()));
+    for (const t of ["solution.py"]) if (!fs.existsSync(f(t))) fs.copyFileSync(path.join(ROOT, "templates", t), f(t));
+
+    const src = rest[0] ? path.resolve(rest[0]) : findDownload(id);
+    if (src && fs.existsSync(src)) {
+      fs.copyFileSync(src, f("input.txt"));
+      const exp = path.join(path.dirname(src), "expected.txt");
+      if (fs.existsSync(exp)) fs.copyFileSync(exp, f("expected.txt"));
+      console.log(`input.txt <- ${src}`);
+    }
+    const archived = src && path.join(path.dirname(src), "TASK.md");
+    if (archived && fs.existsSync(archived) && !fs.existsSync(f("TASK.md"))) fs.copyFileSync(archived, f("TASK.md"));
+    if (!fs.existsSync(f("TASK.md"))) {
+      let clipText = "";
+      try { clipText = execSync("pbpaste", { encoding: "utf8" }); } catch {}
+      if (clipText.trim().length > 80) { fs.writeFileSync(f("TASK.md"), clipText); console.log(`TASK.md   saved from clipboard (${clipText.length} chars)`); }
+    }
+
+    if (!fs.existsSync(f("input.txt"))) die(`no input file. Download it, then: ./cg new ${id} [path]`);
+
+    const text = fs.readFileSync(f("input.txt"), "utf8");
+    const lines = text.split("\n");
+    const flags = [text.includes("\r") && "CRLF", text.startsWith("\ufeff") && "BOM", /\n\s*\n/.test(text.trim()) && "blank lines"].filter(Boolean);
+    console.log(`input.txt ${(text.length / 1024).toFixed(1)} KB, ${lines.length} lines, longest ${lines.reduce((m, l) => Math.max(m, l.length), 0)} chars${flags.length ? ", has " + flags.join(", ") : ""}`);
+    showHead(text.replace(/\r/g, ""), 8);
+    console.log(`ready: task${id}/solution.py, task${id}/tests/`);
+  },
+
+  test() {
+    const sol = need("solution.py");
+    const ins = fs.readdirSync(f("tests")).filter((x) => x.endsWith(".in")).sort();
+    if (!ins.length) die(`no tests in task${id}/tests/ — write examples as <k>.in / <k>.out`);
+    let bad = 0;
+    for (const t of ins) {
+      const outP = f(`tests/${t.replace(/\.in$/, ".out")}`);
+      const r = runFile(sol, f(`tests/${t}`), 60);
+      if (r.error || r.status !== 0) { bad++; console.log(`✗ ${t} crashed: ${r.error ? r.error.code : r.stderr.slice(-2000)}`); continue; }
+      const got = norm(r.stdout);
+      if (!fs.existsSync(outP)) { console.log(`? ${t} (no .out) ->`); showHead(got); continue; }
+      const want = norm(fs.readFileSync(outP, "utf8"));
+      if (want === got) console.log(`✓ ${t} ${r.time}`);
+      else { bad++; console.log(`✗ ${t} ${firstDiff(want, got)}`); }
+    }
+    if (bad) die(`${bad}/${ins.length} tests`);
+    console.log(`PASS ${ins.length} tests`);
+  },
+
+  stress() {
+    for (const x of ["solution.py", "brute.py", "gen.py"]) need(x);
+    const t0 = performance.now();
+    const r = spawnSync("python3", [path.join(ROOT, "lib", "stress.py"), dir, String(+rest[0] || 500)], { stdio: "inherit" });
+    if (r.status !== 0) process.exit(1);
+    console.log(`(${ms(t0)})`);
+  },
+
+  cross() {
+    const sec = +rest[0] || 30;
+    const b = runFile(need("brute.py"), f("input.txt"), sec, true);
+    if (b.error || b.status !== 0) die(`brute did not finish (${b.error ? b.error.code : b.stderr.slice(0, 500)}) — rely on stress`);
+    const s = runFile(need("solution.py"), f("input.txt"));
+    if (s.status !== 0) die(`solution crashed: ${s.stderr.slice(0, 2000)}`);
+    const d = firstDiff(norm(b.stdout), norm(s.stdout));
+    if (d) die(`real input mismatch ${d}`);
+    console.log(`PASS cross on input.txt (brute ${b.time}, solution ${s.time})`);
+  },
+
+  submit() {
+    const sol = need("solution.py");
+    const chk = spawnSync("python3", ["-m", "py_compile", sol], { encoding: "utf8" });
+    if (chk.status !== 0) die(chk.stderr);
+    const r = runFile(sol, f("input.txt"), 120);
+    if (r.error) die(`run error ${r.error.code}`);
+    if (r.status !== 0) die(`exit ${r.status}: ${r.stderr.slice(0, 2000)}`);
+    if (r.stderr.trim()) die(`stderr output (debug logs?): ${r.stderr.slice(0, 500)}`);
+    const answer = norm(r.stdout);
+    if (!answer) die("empty output");
+    if (/\b(None|nan|inf|True|False)\b|<.* object at 0x/.test(answer)) console.log("WARN: output contains None/nan/inf/True/False/<object at 0x>");
+
+    const code = fs.readFileSync(sol, "utf8").trim();
+    fs.writeFileSync(f("answer.txt"), answer + "\n");
+    const submission = `${answer}\n\nSource Code:\n\n${code}\n`;
+    fs.writeFileSync(f("submission.txt"), submission);
+    spawnSync("pbcopy", { input: submission });
+
+    const lines = answer.split("\n");
+    console.log(`answer: ${lines.length} lines, run ${r.time}`);
+    showHead(answer);
+    if (fs.existsSync(f("expected.txt"))) {
+      const d = firstDiff(norm(fs.readFileSync(f("expected.txt"), "utf8")), answer);
+      console.log(d ? `EXPECTED MISMATCH ${d}` : "matches expected.txt ✓");
+    }
+    if (fs.existsSync(f(".t0"))) console.log(`elapsed since cg new: ${((Date.now() - +fs.readFileSync(f(".t0"), "utf8")) / 1000).toFixed(0)}s`);
+    console.log(`COPIED submission.txt to clipboard (${submission.length} chars) — paste into the answer field`);
+  },
+};
+
+if (!commands[cmd] || !id) { console.log(USAGE); process.exit(cmd ? 1 : 0); }
+commands[cmd]();

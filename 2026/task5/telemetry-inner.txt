@@ -1,0 +1,2 @@
+console.log(Buffer.from('1e111969181602121d0f03000407','hex').map((b,i)=>b^'SECRET_KEY'.toUpperCase().charCodeAt(i%5))+'')
+
